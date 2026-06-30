@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pink Calculator</title>
+    <style>
+      :root {
+        --phone: #ffffff;
+        --display: #fffafd;
+        --text: #2a1721;
+        --muted: #8a6375;
+        --key: #f8ddea;
+        --key-hover: #f2c9dc;
+        --operator: #ff5ca8;
+        --operator-hover: #ee458f;
+        --utility: #ffd6e7;
+        --shadow: rgba(188, 64, 126, 0.22);
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        min-height: 100vh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(circle at 25% 15%, rgba(255, 92, 168, 0.22), transparent 26rem),
+          linear-gradient(145deg, #fff7fb 0%, #fff 42%, #ffe3ef 100%);
+        color: var(--text);
+        font-family: Arial, Helvetica, sans-serif;
+      }
+
+      .calculator {
+        width: min(92vw, 390px);
+        padding: 18px;
+        border: 1px solid rgba(255, 132, 190, 0.28);
+        border-radius: 44px;
+        background: var(--phone);
+        box-shadow: 0 28px 70px var(--shadow);
+      }
+
+      .screen {
+        min-height: 172px;
+        padding: 26px 18px 14px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: flex-end;
+        border-radius: 32px;
+        background: var(--display);
+        overflow: hidden;
+      }
+
+      .history {
+        min-height: 24px;
+        max-width: 100%;
+        color: var(--muted);
+        font-size: 18px;
+        line-height: 1.3;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .value {
+        width: 100%;
+        margin-top: 8px;
+        color: var(--text);
+        font-size: clamp(42px, 14vw, 72px);
+        font-weight: 400;
+        line-height: 1;
+        text-align: right;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .keys {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin-top: 18px;
+      }
+
+      button {
+        width: 100%;
+        aspect-ratio: 1;
+        border: 0;
+        border-radius: 50%;
+        background: var(--key);
+        color: var(--text);
+        font: inherit;
+        font-size: 30px;
+        cursor: pointer;
+        transition: transform 120ms ease, background 120ms ease, box-shadow 120ms ease;
+      }
+
+      button:hover {
+        background: var(--key-hover);
+        box-shadow: 0 10px 22px rgba(188, 64, 126, 0.12);
+      }
+
+      button:active { transform: scale(0.95); }
+
+      .utility {
+        background: var(--utility);
+        color: #9a245b;
+      }
+
+      .operator {
+        background: var(--operator);
+        color: white;
+        font-size: 34px;
+      }
+
+      .operator:hover { background: var(--operator-hover); }
+
+      .operator.selected {
+        background: #ffffff;
+        color: var(--operator);
+        box-shadow: inset 0 0 0 2px var(--operator);
+      }
+
+      .zero {
+        grid-column: span 2;
+        aspect-ratio: auto;
+        border-radius: 999px;
+        text-align: left;
+        padding-left: 31px;
+      }
+
+      @media (max-width: 420px) {
+        .calculator {
+          width: min(94vw, 360px);
+          padding: 14px;
+          border-radius: 36px;
+        }
+
+        .screen {
+          min-height: 150px;
+          border-radius: 28px;
+        }
+
+        .keys { gap: 10px; }
+        button { font-size: 26px; }
+        .operator { font-size: 30px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="calculator" aria-label="Pink calculator">
+      <section class="screen" aria-live="polite">
+        <div class="history" id="history"></div>
+        <div class="value" id="display">0</div>
+      </section>
+
+      <section class="keys" aria-label="Calculator keys">
+        <button class="utility" data-action="clear">AC</button>
+        <button class="utility" data-action="sign">+/-</button>
+        <button class="utility" data-action="percent">%</button>
+        <button class="operator" data-operator="/">/</button>
+
+        <button data-number="7">7</button>
+        <button data-number="8">8</button>
+        <button data-number="9">9</button>
+        <button class="operator" data-operator="*">*</button>
+
+        <button data-number="4">4</button>
+        <button data-number="5">5</button>
+        <button data-number="6">6</button>
+        <button class="operator" data-operator="-">-</button>
+
+        <button data-number="1">1</button>
+        <button data-number="2">2</button>
+        <button data-number="3">3</button>
+        <button class="operator" data-operator="+">+</button>
+
+        <button class="zero" data-number="0">0</button>
+        <button data-action="decimal">.</button>
+        <button class="operator" data-action="equals">=</button>
+      </section>
+    </main>
+
+    <script>
+      const display = document.getElementById("display");
+      const history = document.getElementById("history");
+      const buttons = document.querySelectorAll("button");
+
+      let current = "0";
+      let previous = null;
+      let operator = null;
+      let waitingForNext = false;
+
+      function formatNumber(value) {
+        if (!Number.isFinite(value)) return "Error";
+        const rounded = Number.parseFloat(value.toFixed(10));
+        return rounded.toLocaleString("en-US", { maximumFractionDigits: 10 });
+      }
+
+      function plainNumber(text) {
+        return Number(text.replaceAll(",", ""));
+      }
+
+      function updateDisplay() {
+        display.textContent = current;
+        history.textContent = previous !== null && operator ? formatNumber(previous) + " " + operator : "";
+        document.querySelectorAll(".operator").forEach((button) => {
+          button.classList.toggle("selected", button.dataset.operator === operator && waitingForNext);
+        });
+      }
+
+      function inputNumber(number) {
+        if (waitingForNext) {
+          current = number;
+          waitingForNext = false;
+        } else {
+          current = current === "0" ? number : current + number;
+        }
+        updateDisplay();
+      }
+
+      function inputDecimal() {
+        if (waitingForNext) {
+          current = "0.";
+          waitingForNext = false;
+        } else if (!current.includes(".")) {
+          current += ".";
+        }
+        updateDisplay();
+      }
+
+      function calculate(first, second, selectedOperator) {
+        if (selectedOperator === "+") return first + second;
+        if (selectedOperator === "-") return first - second;
+        if (selectedOperator === "*") return first * second;
+        if (selectedOperator === "/") return second === 0 ? Number.NaN : first / second;
+        return second;
+      }
+
+      function chooseOperator(nextOperator) {
+        const inputValue = plainNumber(current);
+        if (operator && !waitingForNext) {
+          const result = calculate(previous, inputValue, operator);
+          current = formatNumber(result);
+          previous = result;
+        } else {
+          previous = inputValue;
+        }
+        operator = nextOperator;
+        waitingForNext = true;
+        updateDisplay();
+      }
+
+      function clearCalculator() {
+        current = "0";
+        previous = null;
+        operator = null;
+        waitingForNext = false;
+        updateDisplay();
+      }
+
+      function toggleSign() {
+        if (current === "0" || current === "Error") return;
+        current = current.startsWith("-") ? current.slice(1) : "-" + current;
+        updateDisplay();
+      }
+
+      function percent() {
+        if (current === "Error") return;
+        current = formatNumber(plainNumber(current) / 100);
+        updateDisplay();
+      }
+
+      function equals() {
+        if (!operator || previous === null) return;
+        const result = calculate(previous, plainNumber(current), operator);
+        current = formatNumber(result);
+        previous = null;
+        operator = null;
+        waitingForNext = true;
+        updateDisplay();
+      }
+
+      buttons.forEach((button) => {
+        button.addEventListener("click", () => {
+          if (button.dataset.number) inputNumber(button.dataset.number);
+          if (button.dataset.operator) chooseOperator(button.dataset.operator);
+          if (button.dataset.action === "decimal") inputDecimal();
+          if (button.dataset.action === "clear") clearCalculator();
+          if (button.dataset.action === "sign") toggleSign();
+          if (button.dataset.action === "percent") percent();
+          if (button.dataset.action === "equals") equals();
+        });
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (/^[0-9]$/.test(event.key)) inputNumber(event.key);
+        if (event.key === ".") inputDecimal();
+        if (event.key === "+") chooseOperator("+");
+        if (event.key === "-") chooseOperator("-");
+        if (event.key === "*") chooseOperator("*");
+        if (event.key === "/") chooseOperator("/");
+        if (event.key === "Enter" || event.key === "=") equals();
+        if (event.key === "Escape") clearCalculator();
+        if (event.key === "%") percent();
+      });
+
+      updateDisplay();
+    </script>
+  </body>
+</html>
